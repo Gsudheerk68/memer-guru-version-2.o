@@ -2,20 +2,33 @@ import express from 'express'
 import multer from 'multer'
 import Meme from '../models/Meme.js'
 import { storage, cloudinary } from '../config/cloudinary.js'
-import { protect } from '../middleware/auth.js'
-
+import { protect, optionalAuth } from '../middleware/auth.js'
 const router = express.Router()
 const upload = multer({ storage })
 const TRANSFORM = { width: 1080, height: 1920, crop: 'fill', gravity: 'auto' }
 
-router.get('/', async (req, res) => {
+
+router.get('/', optionalAuth, async (req, res) => {
   try {
-    const memes = await Meme.find().populate('uploadedBy', 'name avatar').sort({ createdAt: -1 })
-    res.json(memes)
+    const memes = await Meme.find()
+      .populate('uploadedBy', 'name avatar')
+      .sort({ createdAt: -1 })
+      .lean()
+
+    const result = memes.map(({ likedBy, ...meme }) => ({
+      ...meme,
+      isLiked: Boolean(
+        req.user &&
+        likedBy?.some(id => id.toString() === req.user._id.toString())
+      )
+    }))
+
+    res.json(result)
   } catch (error) {
     res.status(500).json({ message: 'Failed to fetch memes.' })
   }
 })
+
 
 router.post('/upload', protect, upload.single('media'), async (req, res) => {
   try {
@@ -51,14 +64,48 @@ router.post('/upload', protect, upload.single('media'), async (req, res) => {
   }
 })
 
-router.post('/:id/like', async (req, res) => {
+
+router.post('/:id/like', protect, async (req, res) => {
   try {
-    const meme = await Meme.findByIdAndUpdate(req.params.id, { $inc: { likes: 1 } }, { new: true })
-    res.json(meme)
+    // Add the user only if they have not already liked this meme.
+    // The condition and update happen atomically in MongoDB.
+    const updatedMeme = await Meme.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        likedBy: { $ne: req.user._id }
+      },
+      {
+        $addToSet: { likedBy: req.user._id },
+        $inc: { likes: 1 }
+      },
+      { new: true }
+    )
+
+    if (updatedMeme) {
+      return res.json({
+        likes: updatedMeme.likes,
+        isLiked: true,
+        message: 'Meme liked successfully.'
+      })
+    }
+
+    // No update: determine whether the meme was already liked or doesn't exist.
+    const meme = await Meme.findById(req.params.id)
+
+    if (!meme) {
+      return res.status(404).json({ message: 'Meme not found.' })
+    }
+
+    return res.json({
+      likes: meme.likes,
+      isLiked: true,
+      message: 'You have already liked this meme.'
+    })
   } catch (error) {
-    res.status(500).json({ message: error.message })
+    res.status(500).json({ message: 'Failed to like meme.' })
   }
 })
+
 
 router.post('/:id/view', async (req, res) => {
   try {
