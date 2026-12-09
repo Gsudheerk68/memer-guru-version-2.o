@@ -213,6 +213,22 @@ router.post('/:id/like', async (req, res) => {
   }
 })
 
+//display images uploaded by logged in user 
+// GET templates uploaded by the logged-in user
+router.get('/my', protect, async (req, res) => {
+  try {
+    const templates = await Template.find({
+      uploadedBy: req.user._id
+    }).sort({ createdAt: -1 })
+
+    res.json(templates)
+  } catch (error) {
+    res.status(500).json({
+      message: 'Failed to fetch your templates.'
+    })
+  }
+})
+
 // INCREMENT template views
 router.post('/:id/view', async (req, res) => {
   try {
