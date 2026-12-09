@@ -64,6 +64,54 @@ router.post('/upload', protect, upload.single('media'), async (req, res) => {
   }
 })
 
+//router to load memes uploaded by the logged in user // GET memes uploaded by the logged-in user
+router.get('/my', protect, async (req, res) => {
+  try {
+    const memes = await Meme.find({
+      uploadedBy: req.user._id
+    }).sort({ createdAt: -1 })
+
+    res.json(memes)
+  } catch (error) {
+    res.status(500).json({
+      message: 'Failed to fetch your memes.'
+    })
+  }
+})
+//update the meme caption
+router.put('/:id', protect, async (req, res) => {
+  try {
+    const meme = await Meme.findById(req.params.id)
+
+    if (!meme) {
+      return res.status(404).json({
+        message: 'Meme not found.'
+      })
+    }
+
+    // Verify ownership
+    if (meme.uploadedBy?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({
+        message: 'Not authorized.'
+      })
+    }
+
+    const { caption } = req.body
+
+    const updatedMeme = await Meme.findByIdAndUpdate(
+      req.params.id,
+      { caption },
+      { new: true, runValidators: true }
+    )
+
+    res.json(updatedMeme)
+
+  } catch (error) {
+    res.status(500).json({
+      message: error.message
+    })
+  }
+})
 
 router.post('/:id/like', protect, async (req, res) => {
   try {
@@ -133,19 +181,6 @@ router.delete('/:id', protect, async (req, res) => {
   }
 })
 
-//router to load memes uploaded by the logged in user // GET memes uploaded by the logged-in user
-router.get('/my', protect, async (req, res) => {
-  try {
-    const memes = await Meme.find({
-      uploadedBy: req.user._id
-    }).sort({ createdAt: -1 })
 
-    res.json(memes)
-  } catch (error) {
-    res.status(500).json({
-      message: 'Failed to fetch your memes.'
-    })
-  }
-})
 
 export default router
