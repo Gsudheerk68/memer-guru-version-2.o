@@ -133,4 +133,19 @@ router.delete('/:id', protect, async (req, res) => {
   }
 })
 
+//router to load memes uploaded by the logged in user // GET memes uploaded by the logged-in user
+router.get('/my', protect, async (req, res) => {
+  try {
+    const memes = await Meme.find({
+      uploadedBy: req.user._id
+    }).sort({ createdAt: -1 })
+
+    res.json(memes)
+  } catch (error) {
+    res.status(500).json({
+      message: 'Failed to fetch your memes.'
+    })
+  }
+})
+
 export default router
