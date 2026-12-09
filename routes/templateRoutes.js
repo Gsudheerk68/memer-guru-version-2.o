@@ -16,7 +16,7 @@ const VIDEO_TRANSFORM = {
 }
 
 // GET all templates
-router.get('/', async (req, res) => {
+router.get('/', async (req, res) => {console.log('Templates API response:', res.data)
   try {
     const templates = await Template.find()
       .populate('uploadedBy', 'name avatar')
